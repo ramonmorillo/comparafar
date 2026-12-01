@@ -57,7 +57,11 @@ export async function pullEco({ canSeeCommercial }) {
   const q = (t, order = "id") => c.from(t).select("*").order(order).then(must);
   const [ingredients, medicines, presentations, aliases] = await Promise.all([q("ref_ingredients"), q("ref_medicines"), q("ref_presentations"), q("ref_aliases")]);
   const rows = { ingredients, medicines, presentations, aliases };
-  if (canSeeCommercial) {
+  if (!canSeeCommercial) {
+    // Lector: la RLS solo le devuelve precios generales (sin centro, condición «general»). Los necesita la Calculadora para
+    // los medicamentos dados de alta en el Catálogo, cuyo precio vive en Costes (no en el historial heredado).
+    rows.priceVersions = await q("price_versions");
+  } else {
     [rows.priceVersions, rows.agreements, rows.agreementVersions, rows.spend] = await Promise.all([q("price_versions"), q("agreements"), q("agreement_versions"), q("spend_entries")]);
   }
   return ecoFromRows(rows, { canSeeCommercial });

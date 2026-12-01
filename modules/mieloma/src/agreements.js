@@ -1,6 +1,7 @@
 // Acuerdos y medidas de gasto: registro con vigencia e histórico, cómputo de gasto y evaluación (techo, descuentos, devoluciones, volumen).
 // Puro. Importes en céntimos enteros. Las condiciones comerciales son sensibles: ver access.js para quién puede verlas.
 import { computeScheme, addDays } from "./engine.js";
+import { engineCatalog, ingredientIdOf } from "./bridge.js";
 import { allPresentations, ensureRef } from "./refcatalog.js";
 import { currentPlans } from "./importflow.js";
 
@@ -98,11 +99,11 @@ export function spendItems(S, schemes, asOf) {
   for (const plan of S.plans || []) {
     const sch = schemes.find((s) => s.id === plan.schemeId), pat = (S.patients || []).find((p) => p.code === plan.patient);
     if (!sch || !pat || !plan.start) continue;
-    const res = computeScheme(sch, S.catalog, { weight: pat.weight, height: pat.height, scMethod: pat.scMethod, scOverride: pat.scOverride }, { reuse: 0, maint: plan.maint || "none", horizon: "all" });
+    const res = computeScheme(sch, engineCatalog(S), { weight: pat.weight, height: pat.height, scMethod: pat.scMethod, scOverride: pat.scOverride }, { reuse: 0, maint: plan.maint || "none", horizon: "all" });
     res.events.forEach((e, i) => {
       if (e.eff == null || e.fixed) return;
       const date = addDays(plan.start, e.day - 1), id = `${plan.id}:${i}`, done = plan.done && plan.done[id];
-      items.push({ date, cents: toCents(e.eff), ingredientIds: ["legacy:" + e.drug], medicineIds: [], presIds: [], kind: done && done.status === "ok" ? "realizado" : date > asOf ? "proyectado" : done ? "sin_registro" : "sin_registro", origin: "agenda", ref: plan.id });
+      items.push({ date, cents: toCents(e.eff), ingredientIds: [ingredientIdOf(e.drug)], medicineIds: [], presIds: [], kind: done && done.status === "ok" ? "realizado" : date > asOf ? "proyectado" : done ? "sin_registro" : "sin_registro", origin: "agenda", ref: plan.id });
     });
   }
   const latest = {};

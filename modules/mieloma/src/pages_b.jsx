@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from "react";
 import { computeScheme, sensitivity, validateScheme, parseDays, daysToString, buildBsAbScheme, currentPrice, parseCSV, parseNumberEs, HORIZONS, fmtEUR, fmtNum, fmtDate, toCSV, DAYS_PER_MONTH } from "./engine.js";
 import { LINE_LABEL, DRUGS, BSAB_PRESETS, CART_ITEMS } from "./data.js";
+import { engineCatalog, engineDrugs } from "./bridge.js";
 import { useApp, Btn, Field, NumInput, Select, Check, Card, Banner, Tabs, Chip, schemeChips, Kpi, Eur, Dlt, Empty, LineChart, StackBars, Legend, drugColor, CopyBtn, Modal, cx } from "./kit.jsx";
 import { ecoSection } from "./exportsEco.js";
 import { calcOpts, buildCompareReport, compareCSV, lineLabel, dn, horizonLabel, patientParams, DATA_VERSION } from "./report.js";
@@ -12,7 +13,7 @@ export function ComparadorPage() {
   const c = S.cmp;
   const setC = (patch) => set((x) => ({ ...x, cmp: { ...x.cmp, ...patch } }));
   const items = c.items.filter((it) => schemes.find((s) => s.id === it.schemeId));
-  const rep = useMemo(() => buildCompareReport(S, enginePat(patient), { ...c, items }, schemes, { eco: ecoSection(S, schemes, { access }) }), [S.catalog, patient, c, schemes, S.agreements, S.spendEntries, S.plans, S.estimates, S.ref, access]);
+  const rep = useMemo(() => buildCompareReport(S, enginePat(patient), { ...c, items }, schemes, { eco: ecoSection(S, schemes, { access }) }), [S.catalog, S.ref, S.priceVersions, patient, c, schemes, S.agreements, S.spendEntries, S.plans, S.estimates, S.ref, access]);
   const [tab, setTab] = useState("resumen");
   const setItem = (i, patch) => setC({ items: c.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) });
   const add = () => c.items.length < 4 && setC({ items: [...c.items, { schemeId: schemes.find((s) => !c.items.some((i) => i.schemeId === s.id) && !s.archived).id, maint: "none" }] });
@@ -26,13 +27,13 @@ export function ComparadorPage() {
     const opts = calcOpts({ ...c, maint: "none", cycles: {} });
     const series = cols.map((col, i) => {
       const it = items[i];
-      return { name: col.name, color: `var(--s${i})`, points: ws.map((w) => { const r = computeScheme(it.scheme || schemes.find((s) => s.id === it.schemeId), S.catalog, { ...pat, weight: w, scOverride: 0 }, { ...opts, maint: it.maint }); return { x: w, y: r.totals ? r.totals.eff : 0 }; }) };
+      return { name: col.name, color: `var(--s${i})`, points: ws.map((w) => { const r = computeScheme(it.scheme || schemes.find((s) => s.id === it.schemeId), engineCatalog(S), { ...pat, weight: w, scOverride: 0 }, { ...opts, maint: it.maint }); return { x: w, y: r.totals ? r.totals.eff : 0 }; }) };
     });
     let cross = null;
     if (series.length >= 2) { const a = series[0].points, b = series[1].points; for (let i = 1; i < a.length; i++) { const d0 = a[i - 1].y - b[i - 1].y, d1 = a[i].y - b[i].y; if (d0 * d1 < 0) { cross = a[i - 1].x + ((0 - d0) / (d1 - d0)) * 2; break; } } }
     return { series, cross };
-  }, [tab, c, items, S.catalog, patient.height, patient.scMethod]);
-  const sens = useMemo(() => (tab === "sens" ? items.map((it) => ({ it, s: sensitivity(schemes.find((s) => s.id === it.schemeId), S.catalog, pat, calcOpts({ ...c, maint: it.maint, cycles: {} }), "eff") })) : null), [tab, c, patient, S.catalog]);
+  }, [tab, c, items, S.catalog, S.ref, S.priceVersions, patient.height, patient.scMethod]);
+  const sens = useMemo(() => (tab === "sens" ? items.map((it) => ({ it, s: sensitivity(schemes.find((s) => s.id === it.schemeId), engineCatalog(S), pat, calcOpts({ ...c, maint: it.maint, cycles: {} }), "eff") })) : null), [tab, c, patient, S.catalog, S.ref, S.priceVersions]);
   const assumptions = () => `Comparación económica (apoyo; no implica superioridad terapéutica). Paciente ${patient.code}: ${fmtNum(patient.weight, 1)} kg, ${fmtNum(patient.height, 2)} m, SC ${rep.pt.sc ? fmtNum(rep.pt.sc, 3) : "—"} m² (${rep.pt.scSource}). Horizonte: ${rep.horizon}. Aprovechamiento de viales: ${c.reuse} %. Datos importados del Excel, pendientes de validación. Motor v1.0.0 · ${DATA_VERSION}.`;
   return (
     <div className="page">
@@ -158,7 +159,9 @@ export function EsquemasPage() {
 function SchemeEditor({ scheme, onClose, onSave }) {
   const { S } = useApp();
   const [s, setS] = useState(scheme);
-  const drugs = Object.keys(DRUGS);
+  // Fármacos: los del Excel + principios activos del Catálogo de medicamentos (bridge.js).
+  const drugList = useMemo(() => engineDrugs(S), [S.ref]);
+  const drugs = drugList.map((d) => d.code);
   const errs = validateScheme(s, drugs);
   const upSeg = (i, patch) => setS({ ...s, segs: s.segs.map((g, j) => (j === i ? { ...g, ...patch } : g)) });
   const upComp = (i, k, patch) => upSeg(i, { comps: s.segs[i].comps.map((c, j) => (j === k ? { ...c, ...patch } : c)) });
@@ -180,7 +183,7 @@ function SchemeEditor({ scheme, onClose, onSave }) {
           </div>
           {g.comps.map((c, k) => { const key = `${i}-${k}`; return (
             <div key={k} className="comp-row">
-              <Select ariaLabel="Fármaco" value={c.drug} onChange={(v) => upComp(i, k, { drug: v })} options={drugs.map((d) => ({ value: d, label: DRUGS[d] }))} />
+              <Select ariaLabel="Fármaco" value={c.drug} onChange={(v) => upComp(i, k, { drug: v })} options={drugList.map((d) => ({ value: d.code, label: d.name + (d.origin === "catalogo" ? " (Catálogo)" : "") }))} />
               <NumInput ariaLabel="Dosis" value={c.dose} onChange={(v) => upComp(i, k, { dose: v })} min={0} />
               <Select ariaLabel="Unidad" value={c.basis} onChange={(v) => upComp(i, k, { basis: v })} options={BASES} />
               <input aria-label="Días de administración" placeholder="Días: 1,8,15 o 1-21" value={dayTxt[key] != null ? dayTxt[key] : daysToString(c.days || [])} onChange={(e) => { setDayTxt({ ...dayTxt, [key]: e.target.value }); const d = parseDays(e.target.value); if (d) upComp(i, k, { days: d }); }} />
@@ -193,6 +196,19 @@ function SchemeEditor({ scheme, onClose, onSave }) {
       {errs.length === 0 && <Banner kind="good">Esquema válido. Se guardará como «borrador»: sin verificar.</Banner>}
     </Modal>
   );
+}
+
+/* Presentaciones del Catálogo de medicamentos que el motor de esquemas también usa (solo lectura: se editan en Catálogo y Costes). */
+function RefEngineCard() {
+  const { S } = useApp();
+  const rows = useMemo(() => engineCatalog(S).filter((c) => c.origin === "ref"), [S.catalog, S.ref, S.priceVersions]);
+  const names = useMemo(() => Object.fromEntries(engineDrugs(S).map((d) => [d.code, d.name])), [S.ref]);
+  if (!rows.length) return null;
+  return <Card title="Presentaciones del Catálogo de medicamentos usadas en los cálculos" sub="Solo lectura. La equivalencia se cambia en Catálogo de medicamentos y el precio en Costes (solo precios generales, sin IVA si el origen lo indica).">
+    <div className="tbl-w"><table className="tbl"><thead><tr><th>Presentación</th><th>Fármaco en esquemas</th><th className="r">mg por unidad</th><th className="r">Precio vigente por unidad</th><th>Estado</th></tr></thead><tbody>
+      {rows.map((c) => { const p = currentPrice(c); return <tr key={c.id} className={cx(!p && "row-warn")}><td><b>{c.label}</b><div className="sub">{c.excelCell}</div></td><td>{names[c.drug] || c.drug}</td><td className="r num-mono">{fmtNum(c.mg, 2)}</td><td className="r">{p ? <Eur v={p} /> : <Chip kind="crit">Sin precio</Chip>}</td><td>{c.status === "verificado" ? <Chip kind="verificado">Equivalencia comprobada</Chip> : <Chip kind="pendiente">Equivalencia sin comprobar</Chip>}</td></tr>; })}
+    </tbody></table></div>
+  </Card>;
 }
 
 /* ============================== PRECIOS ============================== */
@@ -208,6 +224,7 @@ export function PreciosPage() {
   return (
     <div className="page">
       <div className="page-h"><h1>Catálogo de costes</h1><div className="actions"><Btn onClick={() => setNewPres({ drug: "bort", label: "", mg: null, unit: "vial", oral: false })}>+ Presentación</Btn><Btn onClick={() => setImp(true)}>Importar CSV</Btn><CopyBtn label="Copiar CSV" getText={() => csvOut} /></div></div>
+      <Banner kind="info" title="¿Un medicamento que no está en esta lista?">Esta pantalla es el catálogo heredado del Excel (19 fármacos). Los medicamentos nuevos se dan de alta en <a href="#catalogo">Catálogo de medicamentos</a> (CIMA o alta manual) y su precio en <a href="#costes">Costes</a>; con equivalencia mg por unidad y precio general vigente, la Calculadora, el Comparador, los Esquemas y la Agenda los usan automáticamente (ver la tabla al final).</Banner>
       <Banner kind="info" title="Los precios nunca se sobrescriben.">Cada cambio añade una entrada al historial con tipo, vigencia y fuente. Los precios del Excel no indican tipo (adquisición, PVL, contrato…): quedan como «No especificado» hasta que lo confirmes.</Banner>
       <input aria-label="Buscar presentación" placeholder="Buscar fármaco o presentación…" value={q} onChange={(e) => setQ(e.target.value)} />
       <Card flush>
@@ -220,6 +237,7 @@ export function PreciosPage() {
             </React.Fragment>); })}
         </tbody></table></div>
       </Card>
+      <RefEngineCard />
       {form && <PriceForm form={form} onClose={() => setForm(null)} onSave={(e) => { addPrice(form.id, e); setForm(null); }} />}
       {newPres && <PresForm f={newPres} onClose={() => setNewPres(null)} onSave={(p) => { set((x) => log(`Nueva presentación ${p.id}`)({ ...x, catalog: [...x.catalog, p] })); setNewPres(null); }} />}
       {imp && <ImportCSV onClose={() => setImp(false)} />}
@@ -295,7 +313,7 @@ export function AvanzadasPage() {
   const setCfg = (patch) => setA({ cfg: { ...A.cfg, [A.drug]: { ...cfg, ...patch } } });
   const scheme = useMemo(() => ({ ...buildBsAbScheme({ drug: A.drug, name: preset.name, ...cfg, stepUp: A.stepUp ? cfg.stepUp : [], biweekly: A.mode === "biweekly" ? cfg.biweekly : null, weekly: A.mode === "biweekly" ? { ...cfg.weekly, weeks: A.weeksBefore } : cfg.weekly }), maint: [] }), [A, cfg]);
   const pat = enginePat(patient);
-  const res = useMemo(() => computeScheme(scheme, S.catalog, pat, { reuse: A.reuse / 100, horizon: A.months ? Math.round(A.months * DAYS_PER_MONTH) : "all", includeMaint: true }), [scheme, S.catalog, patient, A.reuse, A.months]);
+  const res = useMemo(() => computeScheme(scheme, engineCatalog(S), pat, { reuse: A.reuse / 100, horizon: A.months ? Math.round(A.months * DAYS_PER_MONTH) : "all", includeMaint: true }), [scheme, engineCatalog(S), patient, A.reuse, A.months]);
   const t = res.totals;
   const inst = A.inst; const instTotal = Object.values(inst).reduce((s, v) => s + (v || 0), 0);
   const upSU = (i, patch) => setCfg({ stepUp: cfg.stepUp.map((s, j) => (j === i ? { ...s, ...patch } : s)) });

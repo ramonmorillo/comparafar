@@ -5,7 +5,7 @@ Plataforma de apoyo para Farmacia Hospitalaria, organizada en módulos. Primer m
 > Estado: prototipo. Los datos de pacientes son ficticios; las pautas y los precios proceden del Excel «Mielola multiple costes 2026» y están **pendientes de validación**. Las comparaciones son económicas y no implican superioridad terapéutica ni recomendación clínica.
 
 ## Módulos económicos
-Importar desde Oncofar, catálogo de medicamentos (con CIMA), costes y acuerdos de gasto: ver `docs/MODULOS-ECONOMICOS.md`.
+Importar desde Oncofar, catálogo de medicamentos (con CIMA), costes y acuerdos de gasto: ver `docs/MODULOS-ECONOMICOS.md`. Los medicamentos del Catálogo con equivalencia mg y precio general en Costes se usan también en Calculadora, Comparador, Esquemas y Agenda (puente `bridge.js`; lista de comprobación en ese documento).
 
 ## Estado de la base compartida (Supabase)
 Catálogo de costes, esquemas y módulos económicos (versiones de precio, acuerdos, gasto, catálogo de medicamentos) se comparten entre usuarios y equipos (migraciones 001–006 aplicadas, `eco: true`). Los datos de pacientes, planes importados y estimaciones **no** se sincronizan. Copia de seguridad semanal cifrada: `core/backup/BACKUP.md`. Detalle de migraciones en `core/supabase/LEEME.md`.

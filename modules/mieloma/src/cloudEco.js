@@ -107,6 +107,9 @@ export function ecoFromRows(rows, { canSeeCommercial }) {
     out.priceVersions = (rows.priceVersions || []).map(rowToVersion);
     out.agreements = (rows.agreements || []).map((r) => rowToAgreement(r, rows.agreementVersions || []));
     out.spendEntries = (rows.spend || []).map(rowToSpend);
+  } else if (rows.priceVersions) {
+    // Lector: solo precios generales (la RLS ya no le da los diferenciados; se filtra también aquí por si acaso).
+    out.priceVersions = rows.priceVersions.map(rowToVersion).filter((v) => !v.center && (v.condition || "general") === "general");
   }
   return out;
 }

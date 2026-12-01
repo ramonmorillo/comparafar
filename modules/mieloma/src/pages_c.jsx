@@ -3,6 +3,7 @@ import { computeScheme, bsa, BSA_METHODS, validatePatient, addDays, fmtDate, fmt
 import { LINE_LABEL, SCHEMES_ALL, CATALOG_INITIAL, CONFIG_DEFAULT } from "./data.js";
 import { FINDINGS, SEV, EXPLAIN, EXPLAIN_MAINT, TRACE } from "./audit.js";
 import INVENTORY from "./inventory.json";
+import { engineCatalog, engineDrugs } from "./bridge.js";
 import { useApp, Btn, Field, NumInput, Select, Check, Card, Banner, Tabs, Chip, Kpi, Eur, Dlt, Empty, StackBars, CopyBtn, Modal, cx, drugColor } from "./kit.jsx";
 import { ecoSection } from "./exportsEco.js";
 import { buildCalcReport, buildCompareReport, reportText, clinicalSummary, calcCSV, compareCSV, dn, calcOpts, DATA_VERSION } from "./report.js";
@@ -21,7 +22,7 @@ export function AgendaPage() {
   const [sel, setSel] = useState(S.plans[0] && S.plans[0].id);
   const [form, setForm] = useState(null); const [mark, setMark] = useState(null);
   const plan = S.plans.find((p) => p.id === sel) || S.plans[0];
-  const { events, res } = useMemo(() => (plan ? planEvents(plan, schemes, S.catalog, S.patients) : { events: [], res: null }), [plan, schemes, S.catalog, S.patients]);
+  const { events, res } = useMemo(() => (plan ? planEvents(plan, schemes, engineCatalog(S), S.patients) : { events: [], res: null }), [plan, schemes, engineCatalog(S), S.patients]);
   const cfg = S.config;
   const td = today();
   const done = (plan && plan.done) || {};
@@ -74,7 +75,7 @@ export function AgendaPage() {
 export function PanelPage() {
   const { S, schemes } = useApp();
   const [pf, setPf] = useState("all"); const [sf, setSf] = useState("all");
-  const data = useMemo(() => S.plans.filter((p) => (pf === "all" || p.patient === pf) && (sf === "all" || p.schemeId === sf)).map((p) => ({ p, ...planEvents(p, schemes, S.catalog, S.patients) })), [S, pf, sf, schemes]);
+  const data = useMemo(() => S.plans.filter((p) => (pf === "all" || p.patient === pf) && (sf === "all" || p.schemeId === sf)).map((p) => ({ p, ...planEvents(p, schemes, engineCatalog(S), S.patients) })), [S, pf, sf, schemes]);
   const td = today(); const horizon = addDays(td, 90);
   const byMonth = {}; const byScheme = {}; let nDone = 0, nPlanned = 0, nWindow = 0;
   data.forEach(({ p, events }) => events.forEach((e) => {
@@ -193,7 +194,7 @@ function BsaTool() {
 function VialImpact() {
   const { S, patient, schemes } = useApp();
   const [line, setLine] = useState("1N");
-  const rows = useMemo(() => schemes.filter((s) => s.line === line && !s.archived).map((s) => { const r = (reuse) => computeScheme(s, S.catalog, enginePat(patient), { reuse, horizon: "all" }).totals; const a = r(0), b = r(0.5), c = r(1); return { s, a, b, c }; }), [line, patient, S.catalog, schemes]);
+  const rows = useMemo(() => schemes.filter((s) => s.line === line && !s.archived).map((s) => { const r = (reuse) => computeScheme(s, engineCatalog(S), enginePat(patient), { reuse, horizon: "all" }).totals; const a = r(0), b = r(0.5), c = r(1); return { s, a, b, c }; }), [line, patient, engineCatalog(S), schemes]);
   return (
     <Card title="Impacto de la política de viales" sub={`Paciente ${patient.code}. Coste total de cada esquema con aprovechamiento 0 %, 50 % y 100 %.`} actions={<Select ariaLabel="Línea" value={line} onChange={setLine} options={Object.entries(LINE_LABEL).map(([k, l]) => ({ value: k, label: l }))} />} flush>
       <div className="tbl-w"><table className="tbl"><thead><tr><th>Esquema</th><th className="r">0 % (completos)</th><th className="r">50 %</th><th className="r">100 % (teórico)</th><th className="r">Sobrecoste por desperdicio</th></tr></thead><tbody>
