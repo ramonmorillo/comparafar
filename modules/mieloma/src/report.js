@@ -2,9 +2,13 @@
 import { computeScheme, compareSchemes, resolvePatient, horizonToDays, HORIZONS, fmtEUR, fmtNum, fmtDate, toCSV, ENGINE_VERSION, sensitivity } from "./engine.js";
 import { DRUGS } from "./data.js";
 import { ecoLines, ecoCSVRows } from "./exportsEco.js";
+import { engineCatalog } from "./bridge.js";
 
 export const DATA_VERSION = "datos-excel-2026-11-17.1";
-export const dn = (d) => DRUGS[d] || d;
+// Nombres de fármacos del Catálogo de medicamentos (principios activos «PA-…»): los registra main.jsx al cambiar el catálogo.
+let EXTRA_NAMES = {};
+export function registerDrugNames(map) { EXTRA_NAMES = map || {}; }
+export const dn = (d) => DRUGS[d] || EXTRA_NAMES[d] || d;
 export const horizonLabel = (c) => (HORIZONS.find((h) => h.id === c.horizon) || {}).label + (c.horizon === "custom" ? ` (${c.horizonCustom} d)` : "");
 
 export function patientParams(p) { const r = resolvePatient(p); return { weight: p.weight, height: p.height, sc: r.sc, scSource: r.scSource, errors: r.errors }; }
@@ -20,10 +24,11 @@ export function lineLabel(l) {
 export function buildCalcReport(S, patient, calcSettings, scheme, extra = {}) {
   const pt = patientParams(patient);
   const opts = calcOpts(calcSettings);
-  const res = computeScheme(scheme, S.catalog, patient, opts);
+  const cat = engineCatalog(S);
+  const res = computeScheme(scheme, cat, patient, opts);
   const variant = scheme.maint && scheme.maint.find((v) => v.id === calcSettings.maint);
-  const priced = S.catalog.filter((c) => !c.archived && c.mg > 0 && res.lines.some((l) => l.drug === c.drug));
-  const sources = priced.map((c) => { const h = c.history[c.history.length - 1]; return h ? `${c.label}: ${fmtEUR(h.price)} (${h.type}${h.from ? ", vigente desde " + fmtDate(h.from) : ""}; fuente: ${h.source})` : `${c.label}: sin precio`; });
+  const priced = cat.filter((c) => !c.archived && c.mg > 0 && res.lines.some((l) => l.drug === c.drug));
+  const sources = priced.map((c) => { const h = c.history[c.history.length - 1]; return h ? `${c.label}${c.origin === "ref" ? " [Catálogo]" : ""}: ${fmtEUR(h.price)} (${h.type}${h.from ? ", vigente desde " + fmtDate(h.from) : ""}; fuente: ${h.source})` : `${c.label}: sin precio`; });
   const flags = (scheme.flags || []).map((f) => f.text);
   const warn = res.warnings.map((w) => w.text);
   const lines = res.lines.map((l) => ({ nombre: lineLabel(l), admin: l.admins, mg: l.totalMg, viales: l.vials, teor: l.theor, full: l.full, eff: l.eff, priced: l.priced }));
@@ -78,7 +83,7 @@ export function calcCSV(rep) {
 export function buildCompareReport(S, patient, cmp, schemes, extra = {}) {
   const items = cmp.items.map((it) => ({ scheme: schemes.find((s) => s.id === it.schemeId), maint: it.maint || "none" })).filter((i) => i.scheme);
   const opts = calcOpts({ ...cmp, maint: "none", cycles: {} });
-  const out = compareSchemes(items, S.catalog, patient, opts);
+  const out = compareSchemes(items, engineCatalog(S), patient, opts);
   const pt = patientParams(patient);
   const base = out.results[0] && out.results[0].r.totals;
   const cols = out.results.map(({ it, r }, i) => {

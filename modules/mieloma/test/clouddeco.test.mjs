@@ -83,11 +83,14 @@ test("diffEco: gasto, alias e ingredientes solo se añaden; medicamentos se actu
   assert.deepEqual(d.spend.map((x) => x.id), ["SE2"]);   // SE1 ya existe: no se reescribe (la base es de solo inserción)
 });
 
-test("ecoFromRows: un lector no recibe condiciones comerciales", () => {
-  const rows = { ingredients: [], medicines: [], presentations: [], aliases: [], priceVersions: [versionToRow(ver)], agreements: [], spend: [] };
+test("ecoFromRows: un lector no recibe condiciones comerciales (solo precios generales)", () => {
+  const comercial = { ...versionToRow(ver), id: "VC", center: "H. Valme", condition: "acuerdo X" };
+  const rows = { ingredients: [], medicines: [], presentations: [], aliases: [], priceVersions: [versionToRow(ver), comercial], agreements: [], spend: [] };
   const lector = ecoFromRows(rows, { canSeeCommercial: false });
-  assert.equal("priceVersions" in lector, false); assert.equal("agreements" in lector, false); assert.equal("spendEntries" in lector, false);
-  assert.equal(ecoFromRows(rows, { canSeeCommercial: true }).priceVersions.length, 1);
+  assert.equal("agreements" in lector, false); assert.equal("spendEntries" in lector, false);
+  assert.deepEqual(lector.priceVersions.map((v) => v.id), [ver.id]);   // el diferenciado no llega aunque venga en las filas
+  assert.equal(ecoFromRows(rows, { canSeeCommercial: true }).priceVersions.length, 2);
+  assert.equal("priceVersions" in ecoFromRows({ ...rows, priceVersions: undefined }, { canSeeCommercial: false }), false);
 });
 
 test("keepLocalMeta conserva quién/cuándo local", () => {

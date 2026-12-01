@@ -2,6 +2,7 @@ import React, { useState, useMemo } from "react";
 import { computeScheme, sensitivity, resolvePatient, BSA_METHODS, bsa, HORIZONS, fmtEUR, fmtNum, fmtPct, fmtDate, addDays, ENGINE_VERSION, DAYS_PER_MONTH } from "./engine.js";
 import { LINE_LABEL, DRUGS } from "./data.js";
 import { FINDINGS } from "./audit.js";
+import { engineCatalog, engineDrugs } from "./bridge.js";
 import { useApp, Btn, Field, NumInput, Select, Check, Card, Banner, Tabs, Chip, schemeChips, Kpi, Eur, Dlt, Empty, LineChart, StackBars, Legend, drugColor, GROUP_LABEL, CopyBtn, cx } from "./kit.jsx";
 import { ecoSection } from "./exportsEco.js";
 import { calcOpts, buildCalcReport, calcCSV, clinicalSummary, lineLabel, dn, horizonLabel } from "./report.js";
@@ -149,7 +150,7 @@ export function CalculadoraPage() {
   const setC = (patch) => set((x) => ({ ...x, calc: { ...x.calc, ...patch } }));
   const scheme = schemes.find((s) => s.id === c.schemeId) || schemes[0];
   const pat = enginePat(patient);
-  const rep = useMemo(() => buildCalcReport(S, pat, c, scheme, { eco: ecoSection(S, schemes, { access }) }), [S.catalog, patient.weight, patient.height, patient.scMethod, patient.scOverride, c, scheme, S.agreements, S.spendEntries, S.plans, S.estimates, S.ref, access]);
+  const rep = useMemo(() => buildCalcReport(S, pat, c, scheme, { eco: ecoSection(S, schemes, { access }) }), [S.catalog, S.ref, S.priceVersions, patient.weight, patient.height, patient.scMethod, patient.scOverride, c, scheme, S.agreements, S.spendEntries, S.plans, S.estimates, S.ref, access]);
   const res = rep.res;
   const [tab, setTab] = useState("resumen");
   const [saved, setSaved] = useState(false);
@@ -157,7 +158,7 @@ export function CalculadoraPage() {
   const save = () => { set((x) => ({ ...x, calcs: [{ id: Date.now(), date: today(), patient: patient.code, schemeName: scheme.name, eff: t ? t.eff : 0, settings: c }, ...x.calcs].slice(0, 40) })); setSaved(true); setTimeout(() => setSaved(false), 1800); };
   const maintOpts = [{ value: "none", label: "Sin mantenimiento" }, ...(scheme.maint || []).map((v) => ({ value: v.id, label: v.label }))];
   const mainSegs = [...scheme.segs, ...((scheme.maint || []).find((v) => v.id === c.maint) || { segs: [] }).segs];
-  const sens = useMemo(() => (tab === "sens" ? sensitivity(scheme, S.catalog, pat, calcOpts(c), c.metric || "eff") : null), [tab, scheme, S.catalog, patient.weight, patient.height, patient.scOverride, patient.scMethod, c]);
+  const sens = useMemo(() => (tab === "sens" ? sensitivity(scheme, engineCatalog(S), pat, calcOpts(c), c.metric || "eff") : null), [tab, scheme, S.catalog, S.ref, S.priceVersions, patient.weight, patient.height, patient.scOverride, patient.scMethod, c]);
   const byDrug = useMemo(() => { const m = {}; res.lines.forEach((l) => { m[l.drug] = (m[l.drug] || 0) + l.eff; }); return Object.entries(m).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]); }, [res]);
   const total = t ? t.eff : 0;
   const series = useMemo(() => {

@@ -13,6 +13,8 @@ import { commercialAccess } from "./access.js";
 import { emptyRef } from "./refcatalog.js";
 import { AgendaPage, PanelPage, InformesPage, AuditoriaPage, AdminPage } from "./pages_c.jsx";
 import { ENGINE_VERSION } from "./engine.js";
+import { registerDrugNames } from "./report.js";
+import { drugNameMap } from "./bridge.js";
 
 const ROUTES = [
   ["plataforma", "Comparafar", null], ["inicio", "Inicio", Inicio], ["paciente", "Paciente", PacientePage], ["calculadora", "Calculadora", CalculadoraPage], ["comparador", "Comparador", ComparadorPage],
@@ -91,6 +93,8 @@ function App() {
     const base = SCHEMES_ALL.map((b) => u[b.id] || b);
     return [...base, ...(S.userSchemes || []).filter((s) => !SCHEMES_ALL.some((b) => b.id === s.id))];
   }, [S.userSchemes]);
+  // Nombres de los fármacos del Catálogo de medicamentos para tablas, gráficos e informes (antes del render de las páginas).
+  useMemo(() => registerDrugNames(drugNameMap(S)), [S.ref]);
   const pendingValidation = S.catalog.some((c) => !c.archived && c.status !== "verificado") || schemes.some((s) => !s.archived && s.status !== "verificado");
   const patient = S.patients.find((p) => p.code === S.activePatient) || S.patients[0];
   const resetAll = useCallback(() => { setS(initialState()); if (persistKey) store.clear(persistKey); }, [persistKey]);

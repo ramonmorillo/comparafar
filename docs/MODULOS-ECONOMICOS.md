@@ -10,6 +10,27 @@ Estado: implementado y probado con documentos **sintéticos**. Pendiente de vali
 | Costes | `money.js` (enteros), `pricing.js` (versiones de precio), `estimate.js` (estimación de planes) | `pages_e.jsx` · `#costes` |
 | Acuerdos de gasto | `agreements.js` (registro, alcance, evaluación), `access.js` (permisos), `exportsEco.js` (exportaciones) | `pages_e.jsx` · `#acuerdos` |
 
+## Puente Catálogo + Costes → esquemas (`bridge.js`)
+Hasta ahora el motor de esquemas (Calculadora, Comparador, Esquemas, Agenda, Panel, Informes y la partida «agenda» de Acuerdos) solo leía el catálogo heredado del Excel (`catalog[]`, 19 fármacos fijos en `data.js`). Un medicamento dado de alta en el Catálogo (CIMA o manual) con precio en Costes solo valía para las estimaciones de Oncofar y los Acuerdos.
+`engineCatalog(S)` devuelve el catálogo heredado **sin modificarlo** más una entrada derivada por cada presentación del Catálogo que cumpla:
+- medicamento de **un solo** principio activo (las combinaciones no se pueden asignar a un fármaco del esquema);
+- equivalencia **mg por unidad** > 0 (si está sin comprobar, la entrada queda «pendiente», como los datos del Excel);
+- precio: solo versiones **generales** (sin centro, condición «general») y no anuladas de Costes, convertidas a precio por unidad de dispensación (dividido entre el contenido por unidad de compra) y **sin IVA** cuando el origen lo indica. Las condiciones diferenciadas nunca entran en el motor. Tras el fin de vigencia (`to`) no hay precio.
+Código del fármaco en el esquema: el código heredado si el principio activo es del Excel (`legacy:bort` → `bort`); si no, el id del principio activo del Catálogo (`PA-…`). El editor de esquemas ofrece ambos (los del Catálogo con la etiqueta «(Catálogo)»).
+**Efecto en fármacos heredados:** si se da de alta en el Catálogo una presentación de un principio activo que ya está en el Excel (p. ej. bortezomib), con equivalencia y precio, el motor la considera también al elegir la combinación de envases más barata. La pantalla *Precios* lista al final, en solo lectura, todas las presentaciones del Catálogo que usa el motor.
+En *Catálogo de medicamentos → Presentaciones* la columna «Uso en cálculos» indica si la presentación está **operativa** o qué le falta.
+**Lector:** ahora recibe también los precios **generales** de `price_versions` (la RLS de 003 ya se lo permitía); sin ellos la Calculadora de un lector no tendría precio para los medicamentos del Catálogo. Las condiciones diferenciadas siguen sin llegarle (RLS + filtro en `ecoFromRows`).
+Límite conocido: en Acuerdos, las partidas de la agenda se imputan por principio activo; un acuerdo con alcance «medicamento» o «presentación» no las recoge (igual que antes con los fármacos del Excel).
+Pruebas: `test/bridge.test.mjs`.
+
+### Lista de comprobación para dejar operativo un medicamento nuevo
+1. **Catálogo → Buscar en CIMA** (o alta manual): principio activo, medicamento y presentación con su CN.
+2. **Catálogo → Presentaciones → Equivalencia**: mg por vial/comprimido, comprobada con la ficha técnica.
+3. **Costes → Nueva versión**: precio, unidad de compra, contenido por unidad, IVA, fuente y vigencia (precio general: centro vacío, condición «general»).
+4. **Catálogo → Alias de Oncofar**: si Oncofar lo escribe con otro nombre, confirmar el alias (cuidado con nombres parecidos de otros principios activos).
+5. **Esquemas → Nuevo esquema**: añadirlo con su posología; queda en borrador hasta verificarlo.
+6. Opcional: **Acuerdos de gasto** con alcance en ese principio activo, medicamento o presentación.
+
 ## Estado de la aplicación y compatibilidad
 Claves **nuevas y aditivas** (valores por defecto vacíos; `v` sigue en 1): `ref`, `priceVersions`, `agreements`, `spendEntries`, `importDrafts`, `importedPlans`, `estimates`.
 Un estado guardado antes de estos cambios se abre igual: `load()` ya completa con los valores por defecto. `catalog[].history` **no se modifica ni se migra**: se lee como versiones de precio derivadas (cada entrada vale hasta el día anterior a la siguiente). La prueba `test/legacy.test.mjs` compara las exportaciones de un registro anterior, byte a byte, con las generadas por el código del commit `fb8382d`.

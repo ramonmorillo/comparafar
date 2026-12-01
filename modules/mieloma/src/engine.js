@@ -40,8 +40,12 @@ export function resolvePatient(p) {
 export function currentPrice(entry, asOf) {
   const hist = (entry.history || []).filter((h) => !h.voided);   // un precio anulado no cuenta
   if (!hist.length) return null;
-  const list = hist.filter((h) => !asOf || !h.from || h.from <= asOf).sort((a, b) => (a.from || "").localeCompare(b.from || ""));
-  const last = list[list.length - 1] || hist[hist.length - 1];
+  // `to` solo lo llevan las entradas derivadas de Costes (bridge.js): tras su fin de vigencia no hay precio. El heredado no lo usa.
+  const day = asOf || new Date().toISOString().slice(0, 10);
+  const live = hist.filter((h) => !h.to || h.to >= day);
+  if (!live.length) return null;
+  const list = live.filter((h) => !asOf || !h.from || h.from <= asOf).sort((a, b) => (a.from || "").localeCompare(b.from || ""));
+  const last = list[list.length - 1] || live[live.length - 1];
   return last && last.price > 0 ? last.price : null;
 }
 
